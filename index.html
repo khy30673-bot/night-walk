@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>밤산책 — 그날의 별자리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#ece9fb;
+    --muted:#9b97c4;
+    --muted-2:#6f6ba0;
+    --cyan:#9fe2f0;
+    --amber:#ffd49a;
+    --panel:rgba(12,14,38,.55);
+    --panel-line:rgba(159,226,240,.16);
+    --serif:'Gowun Batang', serif;
+    --sans:'Gowun Dodum', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:#06081c;color:var(--ink);font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;overflow:hidden;}
+  .stage{position:fixed;inset:0;}
+  svg#sky{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none;}
+  svg#sky.done{cursor:default;}
+
+  /* ---- HUD ---- */
+  .hud{position:absolute;inset:0;pointer-events:none;}
+  .hud > *{pointer-events:auto;}
+
+  .meta{position:absolute;top:22px;left:24px;display:flex;flex-direction:column;gap:2px;}
+  .meta .date{font-family:var(--sans);font-size:13px;letter-spacing:.04em;color:var(--muted);}
+  .meta .clock{font-family:var(--serif);font-size:30px;font-weight:700;line-height:1.1;}
+  .meta .place{font-size:12px;color:var(--muted-2);letter-spacing:.06em;margin-top:2px;}
+
+  .counts{position:absolute;top:24px;right:24px;text-align:right;display:flex;flex-direction:column;gap:4px;}
+  .counts .row{font-size:12px;color:var(--muted);letter-spacing:.05em;}
+  .counts .row b{font-family:var(--serif);color:var(--ink);font-size:18px;font-weight:700;margin-right:5px;}
+
+  /* weather + time controls */
+  .controls{position:absolute;left:24px;bottom:24px;display:flex;flex-direction:column;gap:14px;
+    background:var(--panel);border:1px solid var(--panel-line);border-radius:16px;padding:16px 18px;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);max-width:280px;}
+  .ctl-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2);margin-bottom:8px;}
+  .seg{display:flex;gap:6px;}
+  .seg button{flex:1;font-family:var(--sans);font-size:12.5px;color:var(--muted);background:transparent;
+    border:1px solid rgba(159,226,240,.18);border-radius:9px;padding:7px 4px;cursor:pointer;transition:.25s;}
+  .seg button:hover{color:var(--ink);border-color:rgba(159,226,240,.4);}
+  .seg button[aria-pressed="true"]{color:#06122a;background:var(--cyan);border-color:var(--cyan);font-weight:700;}
+  input[type=range]{width:100%;accent-color:var(--cyan);cursor:pointer;}
+  .timeline{display:flex;justify-content:space-between;font-size:10px;color:var(--muted-2);margin-top:2px;letter-spacing:.08em;}
+  .wx-status{font-size:10px;color:var(--cyan);letter-spacing:.02em;text-transform:none;}
+  .wx-auto{margin-top:8px;width:100%;font-family:var(--sans);font-size:12px;color:var(--ink);
+    background:rgba(159,226,240,.10);border:1px solid rgba(159,226,240,.28);border-radius:9px;
+    padding:8px 4px;cursor:pointer;transition:.2s;}
+  .wx-auto:hover{border-color:var(--cyan);background:rgba(159,226,240,.18);}
+
+  .actions{position:absolute;right:24px;bottom:24px;display:flex;gap:10px;}
+  .btn{font-family:var(--sans);font-size:13px;letter-spacing:.03em;border-radius:11px;padding:11px 18px;cursor:pointer;
+    border:1px solid rgba(159,226,240,.28);background:rgba(12,14,38,.55);color:var(--ink);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:.2s;}
+  .btn:hover{border-color:var(--cyan);}
+  .btn.primary{background:var(--cyan);color:#06122a;border-color:var(--cyan);font-weight:700;}
+  .btn.primary:hover{filter:brightness(1.08);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+
+  /* hint */
+  .hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;
+    pointer-events:none;transition:opacity .6s;}
+  .hint .big{font-family:var(--serif);font-size:24px;color:rgba(236,233,251,.82);}
+  .hint .small{font-size:13px;color:var(--muted);margin-top:8px;letter-spacing:.04em;}
+
+  /* reveal card */
+  .reveal{position:absolute;left:50%;bottom:108px;transform:translate(-50%,16px);
+    text-align:center;max-width:560px;padding:0 24px;opacity:0;pointer-events:none;transition:opacity .9s ease,transform .9s ease;}
+  .reveal.show{opacity:1;transform:translate(-50%,0);pointer-events:auto;}
+  .reveal .eyebrow{font-size:11px;letter-spacing:.34em;text-transform:uppercase;color:var(--cyan);margin-bottom:12px;}
+  .reveal .name{font-family:var(--serif);font-weight:700;font-size:38px;line-height:1.2;margin-bottom:18px;
+    text-shadow:0 0 26px rgba(159,226,240,.35);}
+  .reveal .story{font-family:var(--serif);font-size:16px;line-height:2;color:rgba(236,233,251,.86);white-space:pre-line;}
+  .save-btn{margin-top:22px;font-family:var(--sans);font-size:13px;letter-spacing:.03em;
+    color:#06122a;background:var(--cyan);border:none;border-radius:11px;padding:11px 22px;cursor:pointer;
+    font-weight:700;transition:.2s;}
+  .save-btn:hover{filter:brightness(1.08);}
+  .save-btn:disabled{background:rgba(159,226,240,.25);color:var(--muted);cursor:default;filter:none;}
+
+  /* archive open button */
+  .arc-open{margin-top:8px;font-family:var(--sans);font-size:12px;letter-spacing:.03em;
+    color:var(--ink);background:rgba(12,14,38,.55);border:1px solid rgba(159,226,240,.28);
+    border-radius:10px;padding:7px 12px;cursor:pointer;backdrop-filter:blur(8px);transition:.2s;}
+  .arc-open:hover{border-color:var(--cyan);}
+
+  /* archive overlay */
+  .archive{position:absolute;inset:0;background:rgba(5,7,22,.92);backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity .4s;
+    overflow-y:auto;z-index:5;}
+  .archive.show{opacity:1;pointer-events:auto;}
+  .arc-head{position:sticky;top:0;display:flex;align-items:baseline;justify-content:space-between;
+    padding:26px 32px 18px;background:linear-gradient(rgba(5,7,22,.95),rgba(5,7,22,0));}
+  .arc-head h2{font-family:var(--serif);font-weight:700;font-size:26px;margin:0;}
+  .arc-head .sub{font-size:12px;color:var(--muted);margin-left:12px;}
+  .arc-close{font-family:var(--sans);font-size:13px;color:var(--ink);background:transparent;
+    border:1px solid rgba(159,226,240,.3);border-radius:9px;padding:8px 16px;cursor:pointer;transition:.2s;}
+  .arc-close:hover{border-color:var(--cyan);}
+  .arc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px;
+    padding:0 32px 48px;}
+  .arc-card{background:rgba(14,18,40,.7);border:1px solid var(--panel-line);border-radius:14px;
+    overflow:hidden;cursor:pointer;transition:.2s;}
+  .arc-card:hover{border-color:var(--cyan);transform:translateY(-2px);}
+  .arc-card .thumb{display:block;width:100%;height:140px;background:#0a0e26;}
+  .arc-card .body{padding:12px 14px 14px;}
+  .arc-card .nm{font-family:var(--serif);font-weight:700;font-size:16px;margin-bottom:5px;}
+  .arc-card .mt{font-size:11.5px;color:var(--muted);letter-spacing:.03em;}
+  .arc-card .st{font-family:var(--serif);font-size:12px;color:rgba(236,233,251,.6);
+    margin-top:9px;line-height:1.7;white-space:pre-line;}
+  .arc-empty{padding:60px 32px;text-align:center;color:var(--muted);}
+  .arc-empty .big{font-family:var(--serif);font-size:20px;color:rgba(236,233,251,.8);margin-bottom:8px;}
+
+  /* scene caption tooltip */
+  .cap{position:absolute;transform:translate(-50%,-140%);background:rgba(8,10,30,.82);
+    border:1px solid var(--panel-line);border-radius:8px;padding:5px 10px;font-size:11.5px;color:var(--ink);
+    letter-spacing:.03em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s;}
+
+  /* star + line styling */
+  .ambient circle{fill:#fff;}
+  .star{fill:#fff7e6;cursor:pointer;}
+  .star-halo{fill:var(--cyan);opacity:.0;}
+  #route{fill:none;stroke:var(--cyan);stroke-width:1.1;opacity:.34;stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:2 6;}
+  #route.final{opacity:.85;stroke-width:1.5;stroke-dasharray:none;filter:url(#lineglow);}
+  .shoot{stroke:#fff;stroke-width:1.6;stroke-linecap:round;opacity:0;filter:url(#lineglow);}
+
+  @media (prefers-reduced-motion: no-preference){
+    .ambient circle{animation:tw var(--d,4s) ease-in-out infinite alternate;animation-delay:var(--delay,0s);}
+    .star.pulse{animation:pulse 2.6s ease-in-out infinite;}
+  }
+  @keyframes tw{from{opacity:var(--o-lo,.2)}to{opacity:var(--o-hi,.9)}}
+  @keyframes pulse{0%,100%{filter:drop-shadow(0 0 3px rgba(255,247,230,.7))}50%{filter:drop-shadow(0 0 9px rgba(159,226,240,.95))}}
+
+  /* rain */
+  #rain{opacity:0;transition:opacity .5s;}
+  #rain.on{opacity:.5;}
+  @media (prefers-reduced-motion: no-preference){
+    .drop{animation:fall linear infinite;}
+  }
+  @keyframes fall{from{transform:translateY(-40px)}to{transform:translateY(640px)}}
+
+  @media (max-width:640px){
+    .meta{top:16px;left:16px;} .meta .clock{font-size:24px;}
+    .counts{top:16px;right:16px;}
+    .controls{left:12px;right:12px;bottom:88px;max-width:none;}
+    .actions{right:12px;left:12px;bottom:16px;justify-content:stretch;}
+    .actions .btn{flex:1;text-align:center;}
+    .reveal{bottom:160px;} .reveal .name{font-size:28px;} .reveal .story{font-size:14.5px;}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <svg id="sky" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice" aria-label="밤하늘. 탭하면 산책의 장면이 별이 됩니다.">
+    <defs>
+      <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop id="g0" offset="0%"  stop-color="#080b24"/>
+        <stop id="g1" offset="55%" stop-color="#161a40"/>
+        <stop id="g2" offset="100%" stop-color="#2a2050"/>
+      </linearGradient>
+      <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="rgba(255,250,235,.9)"/>
+        <stop offset="40%" stop-color="rgba(255,250,235,.25)"/>
+        <stop offset="100%" stop-color="rgba(255,250,235,0)"/>
+      </radialGradient>
+      <filter id="lineglow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="2.2" result="b"/><feMerge>
+        <feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="starglow" x="-200%" y="-200%" width="500%" height="500%">
+        <feGaussianBlur stdDeviation="2.6" result="b"/><feMerge>
+        <feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+
+    <rect x="0" y="0" width="1000" height="640" fill="url(#skyGrad)"/>
+    <circle cx="830" cy="120" r="120" fill="url(#moonGlow)" id="moon"/>
+    <circle cx="830" cy="120" r="26" fill="#fdf6e3" opacity=".92" id="moonBody"/>
+
+    <g class="ambient" id="ambient"></g>
+    <g id="rain"></g>
+
+    <!-- city silhouette -->
+    <g id="city" fill="#05060f">
+      <path d="M0 640 V560 H40 V520 H78 V560 H120 V498 H150 L150 470 L168 470 L168 498 H210 V540 H250 V500 H300 V452 H322 V500 H372 V548 H430 V512 H470 V470 H500 V512 H560 V544 H612 V496 H650 V452 H672 V496 H720 V540 H770 V506 H812 V470 H838 V506 H900 V548 H950 V516 H1000 V640 Z"/>
+    </g>
+    <g id="windows" fill="#ffd49a"></g>
+
+    <path id="route" d=""></path>
+    <g id="lines"></g>
+    <g id="stars"></g>
+    <line id="shoot" class="shoot" x1="0" y1="0" x2="0" y2="0"></line>
+  </svg>
+
+  <div class="hud">
+    <div class="meta">
+      <div class="date" id="dateLabel">—</div>
+      <div class="clock" id="clockLabel">23:00</div>
+      <div class="place">밤 산책 · 현재 위치</div>
+    </div>
+
+    <div class="counts">
+      <div class="row"><b id="sceneCount">0</b>개의 장면</div>
+      <div class="row"><b id="distLabel">0</b>m 걸음</div>
+      <button class="arc-open" id="arcOpen">밤하늘 아카이브 (0)</button>
+    </div>
+
+    <div class="hint" id="hint">
+      <div class="big">하늘을 탭해 오늘 밤을 걸어보세요</div>
+      <div class="small">멈춰 선 곳마다 장면이 별이 되고, 걸은 길이 별을 잇습니다</div>
+    </div>
+
+    <div class="controls">
+      <div>
+        <div class="ctl-label">오늘 밤 날씨 <span class="wx-status" id="wxStatus"></span></div>
+        <div class="seg" id="weatherSeg">
+          <button data-w="clear" aria-pressed="true">맑음</button>
+          <button data-w="cloud" aria-pressed="false">옅은 구름</button>
+          <button data-w="rain" aria-pressed="false">비</button>
+        </div>
+        <button class="wx-auto" id="wxAuto">📍 현재 위치 날씨로</button>
+      </div>
+      <div>
+        <div class="ctl-label">시간대</div>
+        <input type="range" id="timeRange" min="0" max="100" value="40" aria-label="밤 시간대" />
+        <div class="timeline"><span>초저녁</span><span>한밤</span><span>새벽</span></div>
+      </div>
+    </div>
+
+    <div class="reveal" id="reveal">
+      <div class="eyebrow">오늘 밤의 별자리</div>
+      <div class="name" id="constName">—</div>
+      <div class="story" id="constStory">—</div>
+      <button class="save-btn" id="saveBtn">★ 아카이브에 저장</button>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="demoBtn">예시 산책</button>
+      <button class="btn" id="resetBtn">새 산책</button>
+      <button class="btn primary" id="doneBtn" disabled>별자리 완성</button>
+    </div>
+
+    <div class="archive" id="archive">
+      <div class="arc-head">
+        <div><h2>밤하늘 아카이브</h2><span class="sub" id="arcSub"></span></div>
+        <button class="arc-close" id="arcClose">닫기</button>
+      </div>
+      <div class="arc-grid" id="arcGrid"></div>
+    </div>
+
+    <div class="cap" id="cap"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const VB = {w:1000, h:640, sky:520};
+  const sky = document.getElementById('sky');
+  const gAmbient = document.getElementById('ambient');
+  const gStars = document.getElementById('stars');
+  const gRain = document.getElementById('rain');
+  const gWindows = document.getElementById('windows');
+  const route = document.getElementById('route');
+  const shoot = document.getElementById('shoot');
+  const cap = document.getElementById('cap');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const state = { scenes:[], weather:'clear', t:0.40, done:false, last:null };
+
+  const WLABEL = {clear:'맑음', cloud:'구름', rain:'비'};
+  const ARCHIVE_KEY = 'nightwalk.archive.v1';
+  let archive = [];
+  // 영구 저장: 배포 환경(브라우저)에선 localStorage에 저장되고,
+  // 사용할 수 없는 환경에선 조용히 세션 메모리로 폴백한다.
+  try { archive = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '[]'); } catch(e){ archive = []; }
+  function persistArchive(){ try{ localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archive)); }catch(e){} }
+
+  const captions = ['골목 끝 자판기 불빛','편의점 앞 흰 빛','젖은 횡단보도','버스 정류장의 마지막 사람',
+    '옥상 너머 비행기 한 대','담장 위 고양이','꺼지지 않은 간판','가로등 사이의 어둠','신호등의 붉은 정지',
+    '강 건너 아파트 불빛','늦은 포장마차','자전거 한 대','계단 위 누군가의 발소리','문 닫은 꽃집'];
+
+  // ---------- helpers ----------
+  const hex = h => h.match(/\w\w/g).map(x=>parseInt(x,16));
+  const toHex = a => '#'+a.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+  const lerp = (a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  function lerpHex(a,b,t){return toHex(lerp(hex(a),hex(b),t));}
+
+  function svgPoint(evt){
+    const p = sky.createSVGPoint();
+    p.x = evt.clientX; p.y = evt.clientY;
+    return p.matrixTransform(sky.getScreenCTM().inverse());
+  }
+
+  // ---------- sky color by time ----------
+  // t: 0 = 초저녁(19:00), 1 = 새벽(05:00)
+  const PAL = {
+    evening:['#1a2a55','#2b285e','#7a4f6b'],
+    night:  ['#080b24','#161a40','#2a2050'],
+    dawn:   ['#0c1230','#183052','#3a5572']
+  };
+  function applyTime(){
+    const t = state.t;
+    let stops;
+    if(t < 0.45){ const k=t/0.45; stops=PAL.evening.map((c,i)=>lerpHex(c,PAL.night[i],k)); }
+    else { const k=(t-0.45)/0.55; stops=PAL.night.map((c,i)=>lerpHex(c,PAL.dawn[i],k)); }
+    document.getElementById('g0').setAttribute('stop-color',stops[0]);
+    document.getElementById('g1').setAttribute('stop-color',stops[1]);
+    document.getElementById('g2').setAttribute('stop-color',stops[2]);
+    // clock: 19:00 + t*10h
+    const mins = Math.round((19*60 + t*600));
+    const hh = Math.floor(mins/60)%24, mm = mins%60;
+    document.getElementById('clockLabel').textContent =
+      String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+    return {hh,mm};
+  }
+
+  function clockWords(){
+    const mins = Math.round((19*60 + state.t*600));
+    let hh = Math.floor(mins/60)%24, mm = mins%60;
+    const part = hh<5 ? '새벽' : (hh<12?'아침':(hh<18?'오후':'밤'));
+    let h12 = hh%12; if(h12===0) h12=12;
+    return `${part} ${h12}시` + (mm?` ${mm}분`:'');
+  }
+
+  // ---------- ambient stars ----------
+  function buildAmbient(){
+    gAmbient.innerHTML='';
+    for(let i=0;i<150;i++){
+      const x = Math.random()*VB.w;
+      const y = Math.random()*(VB.sky-10);
+      const r = Math.random()*1.1+0.3;
+      const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      c.setAttribute('cx',x.toFixed(1)); c.setAttribute('cy',y.toFixed(1)); c.setAttribute('r',r.toFixed(2));
+      const lo = (Math.random()*0.25+0.1), hi = (Math.random()*0.4+0.55);
+      c.style.setProperty('--o-lo',lo.toFixed(2));
+      c.style.setProperty('--o-hi',hi.toFixed(2));
+      c.style.setProperty('--d',(Math.random()*4+2.5).toFixed(1)+'s');
+      c.style.setProperty('--delay',(Math.random()*5).toFixed(1)+'s');
+      c.dataset.idx=i;
+      gAmbient.appendChild(c);
+    }
+    applyWeather();
+  }
+
+  function buildWindows(){
+    gWindows.innerHTML='';
+    const cells=[[60,540],[95,575],[135,535],[160,475],[230,560],[270,512],[332,510],[345,560],
+      [440,525],[478,485],[510,525],[572,510],[625,505],[660,470],[685,512],[730,552],[785,520],
+      [820,478],[915,560],[960,525]];
+    cells.forEach(([x,y])=>{
+      if(Math.random()<0.65){
+        const w=document.createElementNS('http://www.w3.org/2000/svg','rect');
+        w.setAttribute('x',x); w.setAttribute('y',y); w.setAttribute('width',5); w.setAttribute('height',6);
+        w.setAttribute('opacity',(Math.random()*0.5+0.4).toFixed(2));
+        gWindows.appendChild(w);
+      }
+    });
+  }
+
+  function applyWeather(){
+    const w = state.weather;
+    const factor = w==='clear'?1 : w==='cloud'?0.5 : 0.18;
+    const thin = w==='clear'?99 : w==='cloud'?3 : 2; // hide every Nth
+    [...gAmbient.children].forEach((c,i)=>{
+      const hide = (w!=='clear') && (i % thin === 0);
+      c.style.display = hide ? 'none':'';
+      c.style.setProperty('--o-hi', (parseFloat(getComputedStyle(c).getPropertyValue('--o-hi'))||0.7));
+      c.style.opacity = String(factor);
+    });
+    gRain.classList.toggle('on', w==='rain');
+    if(w==='rain' && gRain.children.length===0) buildRain();
+  }
+
+  function buildRain(){
+    for(let i=0;i<70;i++){
+      const x=Math.random()*VB.w;
+      const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+      l.setAttribute('class','drop');
+      l.setAttribute('x1',x); l.setAttribute('y1',-20);
+      l.setAttribute('x2',x-6); l.setAttribute('y2',10);
+      l.setAttribute('stroke','rgba(180,205,235,.5)');
+      l.setAttribute('stroke-width','1');
+      if(!reduce){
+        l.style.animationDuration=(Math.random()*0.5+0.5)+'s';
+        l.style.animationDelay=(Math.random()*1.2)+'s';
+      }
+      gRain.appendChild(l);
+    }
+  }
+
+  // ---------- drawing the walk ----------
+  function redraw(){
+    // route path through scenes in order
+    if(state.scenes.length>1){
+      const d = state.scenes.map((s,i)=>(i?'L':'M')+s.x.toFixed(1)+' '+s.y.toFixed(1)).join(' ');
+      route.setAttribute('d',d);
+    } else route.setAttribute('d','');
+
+    gStars.innerHTML='';
+    state.scenes.forEach((s,i)=>{
+      const halo=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      halo.setAttribute('cx',s.x); halo.setAttribute('cy',s.y); halo.setAttribute('r',7);
+      halo.setAttribute('class','star-halo');
+      const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',2.6);
+      c.setAttribute('class','star'); c.setAttribute('filter','url(#starglow)');
+      c.dataset.i=i;
+      c.addEventListener('pointerenter',()=>showCap(s));
+      c.addEventListener('pointerleave',hideCap);
+      gStars.appendChild(halo); gStars.appendChild(c);
+    });
+
+    document.getElementById('sceneCount').textContent = state.scenes.length;
+    document.getElementById('distLabel').textContent = Math.round(routeLength()*1.6);
+    document.getElementById('doneBtn').disabled = state.scenes.length<2 || state.done;
+    document.getElementById('hint').style.opacity = state.scenes.length? '0':'1';
+  }
+
+  function routeLength(){
+    let L=0;
+    for(let i=1;i<state.scenes.length;i++){
+      L+=Math.hypot(state.scenes[i].x-state.scenes[i-1].x, state.scenes[i].y-state.scenes[i-1].y);
+    }
+    return L;
+  }
+
+  function showCap(s){
+    if(!s.caption) return;
+    const r = sky.getBoundingClientRect();
+    cap.style.left = (r.left + s.x/VB.w*r.width)+'px';
+    cap.style.top  = (r.top + s.y/VB.h*r.height)+'px';
+    cap.textContent = s.caption;
+    cap.style.opacity='1';
+  }
+  function hideCap(){ cap.style.opacity='0'; }
+
+  // ---------- add a scene ----------
+  function addScene(x,y){
+    if(state.done) return;
+    y = Math.min(y, VB.sky-12);
+    state.scenes.push({x,y,caption:captions[Math.floor(Math.random()*captions.length)]});
+    redraw();
+  }
+
+  // ---------- complete: name + story ----------
+  const FIG = {3:['삼각','돛','새'],4:['네거리','연','나침반'],5:['손','등대','파도'],
+    6:['고래','사슴','거문고'],7:['용','강','등댓불']};
+  const ADJ = {clear:['또렷한','투명한','차가운','선명한'],
+    cloud:['어렴풋한','흐릿한','나직한','먼'],
+    rain:['젖은','번지는','빗속의','흐르는']};
+
+  function pick(arr,seed){ return arr[seed % arr.length]; }
+
+  function complete(){
+    if(state.scenes.length<2 || state.done) return;
+    state.done = true;
+    sky.classList.add('done');
+    document.getElementById('doneBtn').disabled = true;
+
+    // glow the route + draw animation
+    route.classList.add('final');
+    const len = route.getTotalLength();
+    if(!reduce){
+      route.style.transition='none';
+      route.style.strokeDasharray=len; route.style.strokeDashoffset=len;
+      route.getBoundingClientRect();
+      route.style.transition='stroke-dashoffset 1.6s ease';
+      route.style.strokeDashoffset='0';
+    }
+    [...gStars.querySelectorAll('.star')].forEach((c,i)=>{
+      if(!reduce) setTimeout(()=>c.classList.add('pulse'), 120*i);
+    });
+
+    // generate
+    const n = state.scenes.length;
+    const seed = Math.round(state.scenes.reduce((a,s)=>a+s.x+s.y,0));
+    const figSet = FIG[Math.min(7,Math.max(3,n))];
+    const figure = pick(figSet, seed);
+    const adj = pick(ADJ[state.weather], seed>>1);
+    const name = `${adj} ${figure}자리`;
+    const clock = clockWords();
+
+    let story;
+    if(state.weather==='rain'){
+      story = `${clock}, 비가 내렸다. 그래도 너는 ${n}번 걸음을 멈췄다.\n젖은 거리에 번진 불빛들이 이어져\n${figure} 한 마리를 그려냈다.`;
+    } else if(state.weather==='cloud'){
+      story = `${clock}, 구름이 낮게 깔린 밤.\n어렴풋한 ${n}개의 빛을 가만히 이으니\n${figure}의 형상이 떠올랐다.`;
+    } else {
+      story = `${clock}, 맑은 하늘 아래 너는 ${n}번 멈춰 섰다.\n흩어져 있던 ${n}개의 빛이 이어져\n${figure}의 윤곽을 그렸다.`;
+    }
+
+    document.getElementById('constName').textContent = name;
+    document.getElementById('constStory').textContent = story;
+    state.last = {
+      id: Date.now(), name, story,
+      date: document.getElementById('dateLabel').textContent,
+      clock: document.getElementById('clockLabel').textContent,
+      weather: state.weather,
+      stars: state.scenes.map(s=>({x:s.x, y:s.y}))
+    };
+    const sb=document.getElementById('saveBtn'); sb.textContent='★ 아카이브에 저장'; sb.disabled=false;
+    setTimeout(()=>document.getElementById('reveal').classList.add('show'), 700);
+
+    if(!reduce) shootingStar();
+  }
+
+  function shootingStar(){
+    const x1=120+Math.random()*200, y1=60+Math.random()*80;
+    shoot.setAttribute('x1',x1); shoot.setAttribute('y1',y1);
+    shoot.setAttribute('x2',x1); shoot.setAttribute('y2',y1);
+    shoot.style.opacity='0';
+    shoot.getBoundingClientRect();
+    shoot.style.transition='none'; shoot.style.opacity='.9';
+    shoot.setAttribute('x2',x1+150); shoot.setAttribute('y2',y1+70);
+    requestAnimationFrame(()=>{
+      shoot.style.transition='opacity 1.1s ease';
+      shoot.style.opacity='0';
+    });
+  }
+
+  // ---------- reset ----------
+  function reset(){
+    state.scenes=[]; state.done=false;
+    sky.classList.remove('done');
+    route.classList.remove('final');
+    route.style.cssText='';
+    document.getElementById('reveal').classList.remove('show');
+    redraw();
+  }
+
+  // ---------- demo ----------
+  function demo(){
+    reset();
+    const pts=[[230,300],[330,230],[450,280],[560,200],[660,300],[760,250]];
+    let i=0;
+    const step=()=>{
+      if(i<pts.length){ addScene(pts[i][0],pts[i][1]); i++; setTimeout(step,420); }
+      else setTimeout(complete,500);
+    };
+    step();
+  }
+
+  // ---------- archive ----------
+  function updateArcCount(){
+    document.getElementById('arcOpen').textContent = `밤하늘 아카이브 (${archive.length})`;
+  }
+  function saveCurrent(){
+    if(!state.last) return;
+    if(archive.some(a=>a.id===state.last.id)) return;
+    archive.unshift(state.last);
+    persistArchive();
+    const b=document.getElementById('saveBtn');
+    b.textContent='아카이브에 저장됨 ✓'; b.disabled=true;
+    updateArcCount();
+  }
+  function thumbSVG(stars){
+    if(!stars || !stars.length) return '<svg class="thumb" viewBox="0 0 1000 560"><rect width="1000" height="560" fill="#0a0e26"/></svg>';
+    const d = stars.map((s,i)=>(i?'L':'M')+Math.round(s.x)+' '+Math.round(s.y)).join(' ');
+    const dots = stars.map(s=>`<circle cx="${Math.round(s.x)}" cy="${Math.round(s.y)}" r="13" fill="#fff7e6"/>`).join('');
+    return `<svg class="thumb" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice">`
+      +`<rect width="1000" height="560" fill="#0a0e26"/>`
+      +`<path d="${d}" fill="none" stroke="#9fe2f0" stroke-width="4" opacity="0.75"/>${dots}</svg>`;
+  }
+  function renderArchive(){
+    const grid=document.getElementById('arcGrid');
+    document.getElementById('arcSub').textContent = archive.length ? `${archive.length}개의 밤` : '';
+    if(!archive.length){
+      grid.innerHTML='<div class="arc-empty"><div class="big">아직 모은 별자리가 없어요</div>'
+        +'<div>밤하늘을 걸어 첫 별자리를 만들어 보세요.</div></div>';
+      return;
+    }
+    grid.innerHTML = archive.map(a=>(
+      `<div class="arc-card">${thumbSVG(a.stars)}<div class="body">`
+      +`<div class="nm">${a.name}</div>`
+      +`<div class="mt">${a.date} · ${a.clock} · ${WLABEL[a.weather]||''}</div>`
+      +`<div class="st">${a.story}</div></div></div>`
+    )).join('');
+  }
+  function openArchive(){ renderArchive(); document.getElementById('archive').classList.add('show'); }
+  function closeArchive(){ document.getElementById('archive').classList.remove('show'); }
+
+  // ---------- events ----------
+  sky.addEventListener('pointerdown', e=>{
+    if(state.done) return;
+    const p = svgPoint(e);
+    if(p.y > VB.sky-8) return; // ignore taps on the city
+    addScene(p.x, p.y);
+  });
+  document.getElementById('doneBtn').addEventListener('click', complete);
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('demoBtn').addEventListener('click', demo);
+  document.getElementById('saveBtn').addEventListener('click', saveCurrent);
+  document.getElementById('arcOpen').addEventListener('click', openArchive);
+  document.getElementById('arcClose').addEventListener('click', closeArchive);
+  function setWeather(w, source){
+    state.weather = w;
+    [...document.getElementById('weatherSeg').children].forEach(x=>
+      x.setAttribute('aria-pressed', x.dataset.w===w));
+    applyWeather();
+    const labels={clear:'맑음',cloud:'구름',rain:'비'};
+    const st=document.getElementById('wxStatus');
+    if(source==='auto') st.textContent=`· 현재 위치 자동 (${labels[w]})`;
+    else if(source==='manual') st.textContent='· 직접 선택';
+  }
+
+  // WMO weather code + 구름량 + 강수 → 맑음/구름/비
+  function codeToWeather(code, cloud, precip){
+    if((precip||0) > 0 || code >= 51) return 'rain';
+    if((cloud||0) >= 60 || code===3 || code===45 || code===48) return 'cloud';
+    return 'clear';
+  }
+
+  function fetchLocalWeather(){
+    const st=document.getElementById('wxStatus');
+    if(!navigator.geolocation){ st.textContent='· 위치 미지원 (직접 선택해줘)'; return; }
+    st.textContent='· 위치 확인 중…';
+    navigator.geolocation.getCurrentPosition(async pos=>{
+      try{
+        const {latitude,longitude}=pos.coords;
+        const url=`https://api.open-meteo.com/v1/forecast?latitude=${latitude.toFixed(3)}`
+          +`&longitude=${longitude.toFixed(3)}&current=weather_code,cloud_cover,precipitation`;
+        const r=await fetch(url);
+        const j=await r.json();
+        const c=j.current||{};
+        setWeather(codeToWeather(c.weather_code, c.cloud_cover, c.precipitation), 'auto');
+      }catch(e){ st.textContent='· 날씨를 못 불러옴 (직접 선택해줘)'; }
+    }, ()=>{ st.textContent='· 위치 권한 없음 (직접 선택해줘)'; }, {timeout:8000, maximumAge:600000});
+  }
+
+  document.getElementById('weatherSeg').addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    setWeather(b.dataset.w, 'manual');
+  });
+  document.getElementById('wxAuto').addEventListener('click', fetchLocalWeather);
+  document.getElementById('timeRange').addEventListener('input', e=>{
+    state.t = e.target.value/100; applyTime();
+  });
+
+  // ---------- init ----------
+  function initDate(){
+    const d=new Date();
+    const wd=['일','월','화','수','목','금','토'][d.getDay()];
+    document.getElementById('dateLabel').textContent =
+      `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${wd})`;
+  }
+  // 현재 시각 → 밤 시간대 t (19:00→0, 05:00→1). 낮이면 초저녁 하늘로.
+  function initTimeFromClock(){
+    const d=new Date();
+    const h=d.getHours()+d.getMinutes()/60;
+    let t;
+    if(h>=19) t=(h-19)/10;
+    else if(h<5) t=(h+5)/10;
+    else t=0.15;
+    state.t=Math.max(0,Math.min(1,t));
+    document.getElementById('timeRange').value=Math.round(state.t*100);
+    applyTime();
+  }
+  initDate();
+  buildWindows();
+  buildAmbient();
+  initTimeFromClock();
+  redraw();
+  updateArcCount();
+  fetchLocalWeather();
+})();
+</script>
+</body>
+</html>
